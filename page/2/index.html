@@ -159,6 +159,52 @@
                     <div class="post-entry__header"></div>
 <div class="post-entry__content">
     <h2 class="post-entry__title">
+        pycurl多进程下载数据
+    </h2>
+    
+        <p>在我为组里写的海雾反演工具包中，有一个葵花卫星数据下载的函数。因为葵花卫星数据是通过FTP方式下载的，而Python的requests库又不支持FTP协议，所以只好借助了pycurl来下载数据。</p>
+<p>最近葵花数据的下载异常的慢，而pycurl似乎没有多线程下载的功能(我在撰写这篇发现pycurl中有一个<code>CurlMulti</code>对象，似乎可以通过该对象实现在一个Python进程中同时下载多个数据片段)，pycurl对多线程的支持也不好，无奈只能自己想办法实现多进程下载的功能了。</p>
+    
+</div>
+<div class="post-entry__meta">
+    <a href="/archives/2024/11/" class="post-meta__date button">2024-11-05</a>
+    
+    <span class="separate-dot"></span><a href="/categories/Python/" class="button">Python</a>
+
+ 
+</div>
+<div class="post-entry__tags"><a href="/tags/Python/" class="post-tags__link button"># Python</a><a href="/tags/pycurl/" class="post-tags__link button"># pycurl</a></div> 
+<a href="/2024/11/05/pycurl-multiple-process-download/" class="post-entry__link">pycurl多进程下载数据</a>
+                </div>
+            
+                <div class='post-entry content-card'>
+                    <div class="post-entry__header"></div>
+<div class="post-entry__content">
+    <h2 class="post-entry__title">
+        使用meson构建打包Python包
+    </h2>
+    
+        <p>最近在重构组里的代码上遇到一件稍微棘手的事情。导师的旧代码是使用Fortran编写的，其对一些Python无法方便读取的二进制数据做了非常精细的操作，导致将代码完全Python化的难度直线上升。折衷的方案是通过使用<code>numpy.f2py</code>工具，将Fortran代码转换成Python扩展，这样就引入了新的问题，如何将扩展的编译融合进Python包的打包和安装过程中。</p>
+<p><a target="_blank" rel="noopener" href="https://mesonbuild.com/">meson</a>构建系统是我在几个月前无意中了解到的新工具，其包含了能够帮助编译和打包的Python模块，并且现有的一些项目都已完全将meson作为后端，例如<a target="_blank" rel="noopener" href="https://github.com/scipy/scipy/tree/main">scipy</a>，<a target="_blank" rel="noopener" href="https://github.com/numpy/numpy">numpy</a>。因此我决定将这作为一个练手的机会，使用meson来帮助构建这个Python包。</p>
+    
+</div>
+<div class="post-entry__meta">
+    <a href="/archives/2024/10/" class="post-meta__date button">2024-10-03</a>
+    
+    <span class="separate-dot"></span><a href="/categories/Python/" class="button">Python</a>
+
+    <span class="separate-dot"></span><a href="/categories/Python/meson/" class="button">meson</a>
+
+ 
+</div>
+<div class="post-entry__tags"><a href="/tags/Python/" class="post-tags__link button"># Python</a><a href="/tags/meson/" class="post-tags__link button"># meson</a></div> 
+<a href="/2024/10/03/build-python-package-with-meson/" class="post-entry__link">使用meson构建打包Python包</a>
+                </div>
+            
+                <div class='post-entry content-card'>
+                    <div class="post-entry__header"></div>
+<div class="post-entry__content">
+    <h2 class="post-entry__title">
         使用cfgrib将数据保存为GRIB文件
     </h2>
     
@@ -331,52 +377,6 @@
 </div>
 <div class="post-entry__tags"><a href="/tags/Python/" class="post-tags__link button"># Python</a></div> 
 <a href="/2023/10/20/asymmetrical-colormap/" class="post-entry__link">matplotlib中非对称的Colormap</a>
-                </div>
-            
-                <div class='post-entry content-card'>
-                    <div class="post-entry__header"></div>
-<div class="post-entry__content">
-    <h2 class="post-entry__title">
-        如何在Keras中使用数据生成器(翻译)
-    </h2>
-    
-        <p>翻译自斯坦福大学网站上的一篇文章，<a target="_blank" rel="noopener" href="https://stanford.edu/~shervine/blog/keras-how-to-generate-data-on-the-fly">A detailed example of how to use data generators with Keras</a>。主要介绍了在面对大量数据时，如何通过编写数据生成器(DataGenerator)来实现动态加载数据的功能。</p>
-    
-</div>
-<div class="post-entry__meta">
-    <a href="/archives/2023/08/" class="post-meta__date button">2023-08-04</a>
-    
-    <span class="separate-dot"></span><a href="/categories/Python/" class="button">Python</a>
-
-    <span class="separate-dot"></span><a href="/categories/Python/Keras/" class="button">Keras</a>
-
- 
-</div>
-<div class="post-entry__tags"><a href="/tags/Python/" class="post-tags__link button"># Python</a><a href="/tags/Keras/" class="post-tags__link button"># Keras</a></div> 
-<a href="/2023/08/04/generators-in-keras/" class="post-entry__link">如何在Keras中使用数据生成器(翻译)</a>
-                </div>
-            
-                <div class='post-entry content-card'>
-                    <div class="post-entry__header"></div>
-<div class="post-entry__content">
-    <h2 class="post-entry__title">
-        matplotlib和Cartopy的点击取值
-    </h2>
-    
-        <p>最近在研究如何从卫星数据中获取雾区数据的问题，有一个大难点就是双通道法反演时如何设置阈值的问题。最直接的方法就是先画一张不设置阈值的图，然后根据坐标打印一下数值，再设置一下阈值。但是这样来来回回要重复跑很多遍代码，为了简化工作量，便研究了一下如何通过鼠标点击图片即可打印出对应点的值。</p>
-    
-</div>
-<div class="post-entry__meta">
-    <a href="/archives/2023/07/" class="post-meta__date button">2023-07-22</a>
-    
-    <span class="separate-dot"></span><a href="/categories/Python/" class="button">Python</a>
-
-    <span class="separate-dot"></span><a href="/categories/Python/Cartopy/" class="button">Cartopy</a>
-
- 
-</div>
-<div class="post-entry__tags"><a href="/tags/Python/" class="post-tags__link button"># Python</a><a href="/tags/Cartopy/" class="post-tags__link button"># Cartopy</a></div> 
-<a href="/2023/07/22/matplotlib-cartopy-on-click-event/" class="post-entry__link">matplotlib和Cartopy的点击取值</a>
                 </div>
             
         

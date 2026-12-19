@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARPS 垂直网格查看器</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#17304a;background:#eef3f7}*{box-sizing:border-box}body{margin:0}header{background:#173c57;color:white;padding:20px 28px}h1{font-size:1.45rem;margin:0 0 6px}header p{margin:0;color:#cbe0ed}main{max-width:1500px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:18px}.card{background:white;border-radius:12px;padding:20px;box-shadow:0 3px 15px #17304a12}.controls{display:grid;gap:12px}label{display:grid;grid-template-columns:1fr 100px;gap:5px;align-items:center;font-size:.91rem}label small{color:#64788a}input[type=number],select{width:100%;padding:6px;border:1px solid #bbcad4;border-radius:5px;font:inherit}input[type=range]{width:100%;grid-column:1/-1;accent-color:#087e8b}fieldset{border:1px solid #d9e4eb;border-radius:8px;margin:15px 0 0;padding:12px}legend{font-weight:600}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex}.chart{width:100%;height:auto;display:block}h2{font-size:1.1rem;margin:0 0 12px}.muted{color:#5b7180;font-size:.86rem;line-height:1.55}.legend{display:flex;gap:16px;font-size:.85rem;flex-wrap:wrap}.swatch{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;background:#087e8b}.swatch.alt{background:#d5792a}.warning{white-space:pre-line;color:#a44225;font-size:.88rem;line-height:1.5}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}.stat{background:#f2f7fa;padding:10px;border-radius:7px;font-size:.85rem}.stat b{display:block;font-size:1rem;margin-top:4px}button{padding:8px 12px;border:0;border-radius:6px;background:#087e8b;color:white;cursor:pointer;font:inherit}pre{overflow:auto;background:#eff5f7;padding:12px;border-radius:6px;font-size:.85rem}svg text{font-family:system-ui,sans-serif;font-size:12px;fill:#435b6a}@media(max-width:800px){main{grid-template-columns:1fr}header{padding:18px}}
+</style>
+</head>
+<body>
+<header><h1>ARPS 垂直网格查看器</h1><p>比较三次函数与双曲正切拉伸，观察不同高度的实际网格间距</p></header>
+<main>
+<section class="card"><h2>网格参数</h2><div id="controls" class="controls"></div>
+<fieldset><legend>拉伸方案</legend><div class="checks"><label><input id="show1" type="checkbox" checked> 1 · 三次函数</label><label><input id="show2" type="checkbox" checked> 2 · 双曲正切</label></div></fieldset>
+<fieldset><legend>标记高度</legend><label>参考面以上高度（m，逗号分隔）<input id="heights" type="text" value="1000, 3000, 5000, 10000" style="grid-column:1/-1;width:100%;padding:6px"></label><p class="muted">标记所在网格层的厚度；恰好在层界时取其上方一层。</p></fieldset>
+<p class="muted">高度以 zrefsfc 为参考面；仅显示平坦地形的参考一维网格，不包含地形坐标变换。实线为每层厚度，顶部强制修正也计入。</p>
+<div id="warnings" class="warning" role="status"></div></section>
+<section class="card"><h2>垂直网格间距</h2><div class="legend"><span><i class="swatch"></i>strhopt = 1</span><span><i class="swatch alt"></i>strhopt = 2</span><span>● 指定高度所在层的间距</span></div><svg id="chart" class="chart" viewBox="0 0 900 650" role="img" aria-label="垂直网格间距与高度曲线"></svg><div id="stats" class="stats"></div><p class="muted">模式顶 = zrefsfc + (nz−3) × dz。dlayer2 是拉伸层厚度；其上方间距由 ARPS 计算，不能直接指定为 dz。浏览器使用双精度，可能与 Fortran 单精度有细小差异。</p><h2>生成 namelist</h2><label>输出方案<select id="outputopt"><option value="1">strhopt = 1</option><option value="2" selected>strhopt = 2</option></select></label><pre id="namelist"></pre><button id="copy" type="button">复制配置</button> <span id="copyStatus" class="muted" role="status"></span></section>
+</main>
+<script>
+'use strict';
+// Port of INIGRD and STRHGRD in src/arps/initlib3d.f90; one-based indices.
+function makeGrid(p, opt) {
+  const {nz,dz,dzmin,zrefsfc:z0,dlayer1,dlayer2,strhtune}=p;
+  if (!Number.isInteger(nz) || nz<5 || nz>10000) throw Error('nz 必须是 5–10000 的整数。');
+  if (![dz,dzmin,z0,dlayer1,dlayer2,strhtune].every(Number.isFinite)) throw Error('所有参数都必须是有限数字。');
+  if (dz<=0 || dzmin<=0 || dlayer1<0 || dlayer2<0) throw Error('dz、dzmin 必须大于零；两层厚度不能为负。');
+  if (opt===2 && strhtune<=0) throw Error('双曲正切方案要求 strhtune > 0。');
+  const top=z0+(nz-3)*dz, z1=z0+Math.max(0,Math.min(dlayer1,(nz-4)*dz)), z2=z1+Math.max(0,Math.min(dlayer2,top-z1));
+  if(dlayer1 >= (nz-3)*dzmin) throw Error('与 INIGRD 一致：dlayer1 必须小于 (nz−3)×dzmin。');
+  const nl=Math.trunc((z1-z0)/dzmin); let nh=0, m, upper;
+  if(z2>=top) {m=(top-z0-nl*dzmin)/(nz-3-nl); upper=2*m-dzmin;}
+  else {
+    const a=2*(nz-3-nl),b=2*z0-top-z2-(nz-3-3*nl)*dzmin,c=dzmin*(z2-z0-nl*dzmin),disc=b*b-4*a*c;
+    if(disc<0) throw Error('拉伸参数产生负判别式，无法构造网格。');
+    m=(-b+Math.sqrt(disc))/(2*a); const provisional=2*m-dzmin;
+    if(provisional<=0) throw Error('计算得到非正上层间距，无法构造有效网格。');
+    nh=Math.trunc((top-z2)/provisional);
+    const hnew=nl*dzmin+nh*provisional+(nz-3-nl-nh)*m+z0;
+    if(nh!==0) upper=provisional+(top-hnew)/nh;
+    else if(nz-3-nl-nh!==0) {m+=(top-hnew)/(nz-3-nl-nh);upper=2*m-dzmin;}
+  }
+  if(nh<0 || nh>nz-3-nl || !Number.isFinite(m)) throw Error('拉伸层数无效，请调整参数。');
+  const d=new Array(nz+1);
+  for(let k=1;k<=nl+1;k++)d[k]=dzmin;
+  for(let k=nl+2;k<=nz-2-nh;k++) {
+    if(opt===1){const denominator=nz-4-nh-nl;if(denominator===0)throw Error('三次拉伸层数不足。');d[k]=m+(m-dzmin)*(2*(k-nl-2)/denominator-1)**3;}
+    else {const mid=.5*(nz-nh+nl), b=nl+2===mid?0:strhtune*2/(nl+2-mid),a=(dzmin-m)/Math.tanh(strhtune*2);d[k]=m+a*Math.tanh(b*(k-mid));}
+  }
+  for(let k=nz-2-nh+1;k<=nz-2;k++)d[k]=upper;
+  const z=new Array(nz+1);z[2]=z0;
+  for(let k=3;k<=nz-1;k++)z[k]=z[k-1]+d[k-1];
+  const residual=top-z[nz-1];z[nz-1]=top;
+  const layers=[];for(let k=2;k<=nz-2;k++){const thickness=z[k+1]-z[k];if(!Number.isFinite(thickness)||thickness<=0)throw Error('生成了非正或无效层厚，请调整参数。');layers.push({k,bottom:z[k]-z0,top:z[k+1]-z0,thickness});}
+  const warnings=[];
+  if(dlayer1>(nz-4)*dz || z1+dlayer2>top)warnings.push('INIGRD 会将所要求的层厚裁剪到模式范围内。');
+  if(Math.abs(nl*dzmin-(z1-z0))>1e-7)warnings.push('低层厚度不是 dzmin 的整数倍；实际等距层厚度为 '+(nl*dzmin).toFixed(2)+' m。');
+  if(Math.abs(residual)>0.01)warnings.push('模式顶强制修正 '+residual.toFixed(3)+' m，最后一层实际厚度可能与内部 dzk 不同。');
+  if(opt===2&&(strhtune<.2||strhtune>5))warnings.push('strhtune 超出输入模板建议的 0.2–5 范围。');
+  return {layers,top,depth:top-z0,nl,nh,z1:z1-z0,z2:z2-z0,upper,warnings};
+}
+function layerAt(layers,height){if(height<0||height>layers[layers.length-1].top)return null;return layers.find(l=>height>=l.bottom&&height<l.top)||layers[layers.length-1];}
+if(typeof module!=='undefined'&&module.exports)module.exports={makeGrid,layerAt};
+if(typeof document!=='undefined') {
+ const fields=[['nz','垂直维度 nz','153',5,500,1],['dz','计算坐标间距 dz','106.666667',1,500,0.000001],['dzmin','最小层距 dzmin','20',1,200,.1],['zrefsfc','参考面 zrefsfc','0',-1000,5000,1],['dlayer1','底部等距层厚度 dlayer1','500',0,5000,10],['dlayer2','拉伸层厚度 dlayer2','11500',0,20000,50],['strhtune','双曲正切调节 strhtune','1',.2,5,.05]];
+ const controls=document.getElementById('controls');
+ for(const [key,title,value,min,max,step] of fields){const label=document.createElement('label');label.innerHTML=`<span>${title} <small>${key==='nz'||key==='strhtune'?'':'m'}</small></span><input type="number" id="${key}" value="${value}" step="${step}"><input type="range" id="${key}-range" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${title}滑块">`;controls.appendChild(label);const n=label.querySelector('[type=number]'),r=label.querySelector('[type=range]');n.addEventListener('input',()=>{r.value=n.value;render();});r.addEventListener('input',()=>{n.value=r.value;render();});}
+ const el=id=>document.getElementById(id),svgNS='http://www.w3.org/2000/svg';
+ function add(tag,attrs,text,parent=el('chart')){const node=document.createElementNS(svgNS,tag);for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);if(text!==undefined)node.textContent=text;parent.appendChild(node);return node;}
+ function render(){const chart=el('chart');chart.replaceChildren();el('stats').replaceChildren();el('warnings').textContent='';const p={};for(const [key] of fields)p[key]=el(key).value.trim()===''?NaN:Number(el(key).value);const selected=[1,2].filter(i=>el('show'+i).checked);if(!selected.length){el('warnings').textContent='请至少选择一条曲线。';return;}let grids;try{grids=selected.map(opt=>({opt,...makeGrid(p,opt)}));}catch(e){el('warnings').textContent=e.message;return;}
+  let heights=el('heights').value.split(/[,，\s]+/).filter(Boolean).map(Number);if(heights.some(x=>!Number.isFinite(x)||x<0)){el('warnings').textContent='标记高度必须是非负数字，以逗号或空格分隔。';return;}heights=[...new Set(heights)].sort((a,b)=>a-b);const depth=grids[0].depth,all=grids.flatMap(g=>g.layers.map(l=>l.thickness)),xmax=Math.ceil(Math.max(...all)/10)*10||1,left=80,right=680,top=28,bottom=575,X=x=>left+x/xmax*(right-left),Y=y=>bottom-y/depth*(bottom-top);
+  for(let n=0;n<=5;n++){let x=left+(right-left)*n/5,y=bottom-(bottom-top)*n/5;add('line',{x1:x,y1:top,x2:x,y2:bottom,stroke:'#e2ebef'});add('text',{x,y:bottom+20,'text-anchor':'middle'},(xmax*n/5).toFixed(0));add('line',{x1:left,y1:y,x2:right,y2:y,stroke:'#e2ebef'});add('text',{x:left-10,y:y+4,'text-anchor':'end'},(depth*n/5000).toFixed(1));}
+  add('line',{x1:left,y1:bottom,x2:right,y2:bottom,stroke:'#587484'});add('line',{x1:left,y1:top,x2:left,y2:bottom,stroke:'#587484'});add('text',{x:(left+right)/2,y:625,'text-anchor':'middle'},'网格层厚 Δz (m)');add('text',{x:22,y:300,transform:'rotate(-90 22 300)','text-anchor':'middle'},'参考面以上高度 (km)');
+  grids.forEach(g=>{const color=g.opt===1?'#087e8b':'#d5792a';let path='';for(const l of g.layers){path+=`${path?'L':'M'}${X(l.thickness).toFixed(2)},${Y(l.bottom).toFixed(2)}L${X(l.thickness).toFixed(2)},${Y(l.top).toFixed(2)}`;}add('path',{d:path,fill:'none',stroke:color,'stroke-width':2});heights.forEach(h=>{const l=layerAt(g.layers,h);if(!l)return;const x=X(l.thickness),y=Y(h);add('circle',{cx:x,cy:y,r:4,fill:color});add('line',{x1:x+5,y1:y,x2:right+8,y2:y,stroke:color,'stroke-dasharray':'3 4','stroke-opacity':.6});add('text',{x:right+14,y:y+(g.opt===1?-5:11),fill:color},`${(h/1000).toFixed(h%1000?2:0)} km · ${l.thickness.toFixed(1)} m`);});});
+  const stat=(title,value)=>{const div=document.createElement('div');div.className='stat';const a=document.createElement('span'),b=document.createElement('b');a.textContent=title;b.textContent=value;div.append(a,b);el('stats').append(div);};stat('模式深度',depth.toFixed(1)+' m');stat('物理层数',String(p.nz-3));grids.forEach(g=>{stat(`方案 ${g.opt} · 最小 / 最大层距`,`${Math.min(...g.layers.map(l=>l.thickness)).toFixed(1)} / ${Math.max(...g.layers.map(l=>l.thickness)).toFixed(1)} m`);stat(`方案 ${g.opt} · 上部等距层`,g.nh?g.upper.toFixed(1)+' m':'无');});el('warnings').textContent=[...new Set(grids.flatMap(g=>g.warnings)),...heights.filter(h=>h>depth).map(h=>`标记高度 ${h} m 超过模式顶，未显示。`)].join('\n');const out=Number(el('outputopt').value);el('namelist').textContent=`&grid_dims\n  nz = ${p.nz},\n/\n\n&grid\n  dz = ${p.dz},\n  strhopt = ${out},\n  dzmin = ${p.dzmin},\n  zrefsfc = ${p.zrefsfc},\n  dlayer1 = ${p.dlayer1},\n  dlayer2 = ${p.dlayer2},\n  strhtune = ${p.strhtune},\n/`;
+ }
+ for(const id of ['show1','show2','heights','outputopt'])el(id).addEventListener('input',render);
+ el('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(el('namelist').textContent);el('copyStatus').textContent='已复制';}catch{el('copyStatus').textContent='无法自动复制，请手动选择上面的配置。';}});render();
+}
+</script>
+</body>
+</html>
